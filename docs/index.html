@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Stock Watch</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+:root { --fg:#1f1e1c; --muted:#6b6862; --bg:#faf9f5; --panel:#ffffff; --line:#e6e3da; --ok:#2e7d4f; --bad:#c0392b; --warn:#b7791f; --c0:#2b6cb0; --c1:#c2622d; --grid:#eeece6; }
+@media (prefers-color-scheme: dark) { :root { --fg:#ecebe6; --muted:#a5a29a; --bg:#1c1b19; --panel:#262522; --line:#3a3934; --ok:#5cc28a; --bad:#ef6f5e; --warn:#e2b155; --c0:#6aa6ef; --c1:#f08c55; --grid:#33322d; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size:15px; }
+.sw { max-width:1100px; margin:0 auto; padding:24px 16px 48px; display:flex; flex-direction:column; gap:20px; }
+h1 { font-family: Georgia, serif; font-weight:400; font-size:30px; margin:0; }
+.lede { margin:6px 0 0; }
+.note { color:var(--muted); font-size:13px; margin:6px 0 0; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px; min-width:0; }
+h2 { font-size:18px; font-weight:600; margin:0 0 8px; }
+.tablewrap { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+th { text-align:right; font-weight:600; color:var(--muted); font-size:12px; padding:6px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+td { text-align:right; padding:6px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+th.l, td.l { text-align:left; }
+tbody tr { cursor:pointer; } tbody tr:hover { background:var(--bg); }
+tbody tr.sel { background:var(--bg); outline:2px solid var(--line); }
+.pos { color:var(--ok); } .neg { color:var(--bad); } .mid { color:var(--warn); }
+.pill { font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid currentColor; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+select { font:inherit; padding:4px 8px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--fg); }
+.top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:14px; margin-top:12px; }
+.big { font-family: Georgia, serif; font-size:30px; font-variant-numeric:tabular-nums; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:8px; margin-top:14px; }
+.kpi { border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+.kpi .k { font-size:12px; color:var(--muted); } .kpi .v { font-size:18px; font-variant-numeric:tabular-nums; }
+.chart { position:relative; min-height:320px; margin-top:14px; }
+.chart text { fill:var(--muted); font-size:12px; }
+.tip { position:absolute; pointer-events:none; background:var(--panel); border:1px solid var(--line); box-shadow:0 4px 12px rgba(0,0,0,.12); border-radius:6px; padding:4px 8px; font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--muted); margin-top:4px; }
+.legend i { display:inline-block; width:14px; height:3px; vertical-align:middle; margin-right:4px; }
+details summary { cursor:pointer; font-weight:600; }
+dt { font-weight:600; margin-top:10px; } dd { margin:0; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="sw">
+  <header>
+    <h1>Daily Stock Watch</h1>
+    <p class="lede" id="lede">Loading…</p>
+    <p class="note">Closing prices as of <span id="asof">—</span>. Updated automatically every weekday morning by GitHub Actions. Educational only, not investment advice: past price patterns do not predict future prices.</p>
+  </header>
+
+  <section class="card">
+    <h2>Watchlist</h2>
+    <p class="note">Tap a row to see its 5-year chart and 12-month range below.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th class="l">Ticker</th><th class="l">Name</th><th>Price</th><th>1 day</th><th>1 month</th><th>1 year</th><th>5-yr avg / yr</th><th class="l">Trend</th><th class="l">Risk</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <div class="row"><h2 style="margin:0">Stock detail</h2><select id="picker" aria-label="Choose a stock"></select></div>
+    <div id="detail"></div>
+    <div class="chart" id="chart"></div>
+    <div class="legend">
+      <span><i style="background:var(--c0)"></i>Weekly close, last 5 years</span>
+      <span><i style="background:var(--c1)"></i>Middle of 12-month range</span>
+      <span><i style="background:var(--c1);height:8px;opacity:.25"></i>80% range if the past 5 years' pattern repeats</span>
+    </div>
+  </section>
+
+  <details class="card">
+    <summary>How to read these numbers (and a few basics for small investors)</summary>
+    <dl>
+      <dt>Trend</dt><dd>Uptrend: price is above its 50-day average, which is above its 200-day average. Downtrend: the reverse. Mixed: anything in between. It describes the recent past, not the future.</dd>
+      <dt>5-yr avg / yr</dt><dd>Compound yearly growth of the price over the last 5 years (dividends not included).</dd>
+      <dt>Risk</dt><dd>Based on volatility, how much the price typically swings in a year. Lower: under 22%. Medium: 22-38%. High: above 38%.</dd>
+      <dt>Worst drop (5 yr)</dt><dd>The largest fall from a high to a later low in the last 5 years.</dd>
+      <dt>RSI (14 days)</dt><dd>Momentum gauge from 0 to 100. Above 70 is often called "overbought", below 30 "oversold". A rule of thumb, not a reliable signal.</dd>
+      <dt>12-month range</dt><dd>Not a prediction. If the last 5 years' average daily move and swing size simply repeated, 8 of 10 outcomes would land in this range. Real markets often break past patterns.</dd>
+      <dt>Up in 12-month windows</dt><dd>Of every possible 12-month holding period in the last 5 years, the share that ended higher.</dd>
+      <dt>Small amounts</dt><dd>Broad funds like VTI spread money across thousands of companies. Single stocks and sector funds can swing 40-70% in a year. Fractional shares and investing a fixed amount on a schedule (dollar-cost averaging) avoid having to time the market. For decisions about your own money, a licensed financial advisor can help.</dd>
+    </dl>
+  </details>
+  <p class="note">Data: daily prices from the public <a href="https://github.com/yennanliu/finance_data" style="color:inherit">yennanliu/finance_data</a> dataset (Yahoo Finance). Method: <a href="https://github.com/yogireddy166/stock-watch/blob/main/pipeline.py" style="color:inherit">pipeline.py</a>.</p>
+</div>
+
+<script>
+const pct = (v, d = 1) => v == null ? '—' : (v > 0 ? '+' : '') + d3.format(',.' + d + 'f')(v) + '%';
+const usd = (v) => v == null ? '—' : '$' + d3.format(',.2f')(v);
+const cls = (v) => v == null ? '' : v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+const trendCls = (t) => t === 'Uptrend' ? 'pos' : t === 'Downtrend' ? 'neg' : 'mid';
+const el = (tag, attrs, text) => { const e = document.createElement(tag); for (const k in (attrs || {})) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+let S = [], H = [], O = [], sel = (location.hash.slice(1) || 'VTI').toUpperCase();
+
+Promise.all(['summary', 'history', 'outlook'].map((f) => fetch('data/' + f + '.json?v=' + Date.now()).then((r) => r.json())))
+  .then(([s, h, o]) => { S = s.rows; H = h.rows; O = o.rows; if (!S.find((r) => r.ticker === sel)) sel = S[0].ticker; render(); })
+  .catch(() => { document.getElementById('lede').textContent = 'Could not load data yet. The first GitHub Actions run may still be in progress.'; });
+
+function pick(t) { sel = t; history.replaceState(null, '', '#' + t); render(); }
+
+function render() {
+  const up = S.filter((r) => r.chg_1d > 0).length, down = S.filter((r) => r.chg_1d < 0).length;
+  const best = S.reduce((a, b) => (b.chg_1d > a.chg_1d ? b : a)), worst = S.reduce((a, b) => (b.chg_1d < a.chg_1d ? b : a));
+  document.getElementById('lede').textContent = `${up} of ${S.length} names rose and ${down} fell on the last trading day. Biggest gain: ${best.ticker} ${pct(best.chg_1d, 2)}; biggest drop: ${worst.ticker} ${pct(worst.chg_1d, 2)}.`;
+  document.getElementById('asof').textContent = d3.utcFormat('%a %b %-d, %Y')(new Date(S.map((r) => r.date).sort().pop()));
+
+  document.getElementById('tbody').replaceChildren(...S.map((r) => {
+    const tr = el('tr', { class: r.ticker === sel ? 'sel' : '', tabindex: '0' });
+    const td = (v, c) => tr.append(el('td', { class: c || '' }, v));
+    td(r.ticker, 'l'); td(r.name, 'l'); td(usd(r.price)); td(pct(r.chg_1d, 2), cls(r.chg_1d)); td(pct(r.ret_1m), cls(r.ret_1m));
+    td(pct(r.ret_1y), cls(r.ret_1y)); td(pct(r.cagr_5y), cls(r.cagr_5y)); td(r.trend, 'l ' + trendCls(r.trend)); td(r.risk, 'l');
+    tr.onclick = () => pick(r.ticker); tr.onkeydown = (e) => { if (e.key === 'Enter') pick(r.ticker); };
+    return tr;
+  }));
+
+  const p = document.getElementById('picker');
+  p.replaceChildren(...S.map((r) => new Option(r.ticker + ' · ' + r.name, r.ticker)));
+  p.value = sel; p.onchange = () => pick(p.value);
+
+  const r = S.find((x) => x.ticker === sel);
+  const top = el('div', { class: 'top' }), left = el('div'), right = el('div', { style: 'text-align:right' });
+  left.append(el('div', { style: 'font-size:18px;font-weight:600' }, `${r.name} (${r.ticker})`), el('div', { class: 'note' }, `${r.kind} · ${r.sector}`), el('p', { style: 'margin:6px 0 0;max-width:60ch' }, r.profile));
+  const ch = el('div'); ch.append(el('span', { class: cls(r.chg_1d) }, pct(r.chg_1d, 2)), ' last trading day');
+  const tp = el('div', { style: 'margin-top:4px' }); tp.append(el('span', { class: 'pill ' + trendCls(r.trend) }, r.trend));
+  right.append(el('div', { class: 'big' }, usd(r.price)), ch, tp); top.append(left, right);
+  const k = el('div', { class: 'kpis' });
+  const kpi = (label, v, c) => { const b = el('div', { class: 'kpi' }); b.append(el('div', { class: 'k' }, label), el('div', { class: 'v ' + (c || '') }, v)); k.append(b); };
+  kpi('1 week', pct(r.ret_1w), cls(r.ret_1w)); kpi('Year to date', pct(r.ret_ytd), cls(r.ret_ytd)); kpi('5-year total', pct(r.ret_5y, 0), cls(r.ret_5y));
+  kpi('52-week high', usd(r.hi52)); kpi('52-week low', usd(r.lo52)); kpi('Below 52-wk high', pct(r.from_hi), cls(r.from_hi));
+  kpi('50-day average', usd(r.sma50)); kpi('200-day average', usd(r.sma200)); kpi('RSI (14 days)', d3.format('.1f')(r.rsi14));
+  kpi('Yearly swing (volatility)', d3.format('.0f')(r.vol) + '%'); kpi('Worst drop (5 yr)', pct(r.max_dd, 0), 'neg'); kpi('Up in 12-month windows', d3.format('.0f')(r.pct_up_12m) + '%');
+  const rng = el('p', { style: 'margin:14px 0 0' });
+  rng.append("12-month range if the last 5 years' pattern repeated: ", el('b', { class: 'neg' }, usd(r.low_12m)), ' to ', el('b', { class: 'pos' }, usd(r.high_12m)), ', middle ', el('b', {}, usd(r.mid_12m)), '. A spread of possibilities, not a forecast.');
+  document.getElementById('detail').replaceChildren(top, k, rng);
+  drawChart();
+}
+
+function drawChart() {
+  const box = document.getElementById('chart');
+  const hist = H.filter((r) => r.ticker === sel).map((r) => ({ d: new Date(r.date), v: +r.close }));
+  const last = hist[hist.length - 1];
+  const fut = O.filter((r) => r.ticker === sel).sort((a, b) => a.month - b.month)
+    .map((r) => ({ d: d3.utcDay.offset(last.d, Math.round(r.month * 30.44)), lo: +r.p10, mid: +r.p50, hi: +r.p90, m: +r.month }));
+  box.replaceChildren();
+  const W = box.clientWidth || 600, Ht = 320;
+  const y = d3.scaleLinear().domain([0, d3.max([d3.max(hist, (d) => d.v), d3.max(fut, (d) => d.hi)])]).nice().range([Ht - 28, 10]);
+  const svg = d3.select(box).append('svg').attr('width', W).attr('height', Ht).attr('role', 'img').attr('aria-label', sel + ' weekly close over 5 years with a statistical 12-month range');
+  const tmp = svg.append('text').text(d3.format('$,.0f')(y.domain()[1])); const ml = Math.ceil(tmp.node().getComputedTextLength()) + 10; tmp.remove();
+  const x = d3.scaleUtc().domain([hist[0].d, fut[fut.length - 1].d]).range([ml, W - 16]);
+  svg.append('g').attr('transform', `translate(0,${Ht - 28})`).call(d3.axisBottom(x).ticks(Math.max(2, Math.floor(W / 110))).tickSizeOuter(0)).call((g) => g.selectAll('line,path').style('stroke', 'var(--line)'));
+  svg.append('g').attr('transform', `translate(${ml},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(d3.format('$,.0f')).tickSize(-(W - ml - 16))).call((g) => g.select('.domain').remove()).call((g) => g.selectAll('line').style('stroke', 'var(--grid)'));
+  svg.append('line').attr('x1', x(last.d)).attr('x2', x(last.d)).attr('y1', 10).attr('y2', Ht - 28).style('stroke', 'var(--muted)').attr('stroke-dasharray', '3 3');
+  svg.append('path').datum(fut).attr('d', d3.area().x((d) => x(d.d)).y0((d) => y(d.lo)).y1((d) => y(d.hi))).style('fill', 'var(--c1)').style('opacity', 0.18);
+  svg.append('path').datum(fut).attr('d', d3.line().x((d) => x(d.d)).y((d) => y(d.mid))).style('fill', 'none').style('stroke', 'var(--c1)').style('stroke-width', 2).attr('stroke-dasharray', '5 4');
+  svg.append('path').datum(hist).attr('d', d3.line().x((d) => x(d.d)).y((d) => y(d.v))).style('fill', 'none').style('stroke', 'var(--c0)').style('stroke-width', 1.75);
+  const dot = svg.append('circle').attr('r', 4).style('display', 'none');
+  const tip = d3.select(box).append('div').attr('class', 'tip').style('display', 'none');
+  const fmt = d3.utcFormat('%b %-d, %Y');
+  const all = hist.map((d) => ({ d: d.d, h: true, v: d.v })).concat(fut.slice(1).map((d) => ({ ...d, h: false })));
+  const bis = d3.bisector((d) => d.d).center;
+  svg.append('rect').attr('x', ml).attr('width', W - ml - 16).attr('height', Ht - 28).style('fill', 'transparent')
+    .on('pointermove', (ev) => {
+      const pt = all[bis(all, x.invert(d3.pointer(ev)[0]))]; if (!pt) return;
+      const py = y(pt.h ? pt.v : pt.mid);
+      dot.style('display', null).attr('cx', x(pt.d)).attr('cy', py).style('fill', pt.h ? 'var(--c0)' : 'var(--c1)');
+      tip.style('display', null).text(pt.h ? `${fmt(pt.d)} · close ${usd(pt.v)}` : `+${pt.m} mo · range ${usd(pt.lo)}–${usd(pt.hi)} (mid ${usd(pt.mid)})`);
+      const tw = tip.node().offsetWidth; tip.style('left', Math.min(Math.max(0, x(pt.d) - tw / 2), W - tw) + 'px').style('top', Math.max(0, py - 40) + 'px');
+    })
+    .on('pointerleave', () => { dot.style('display', 'none'); tip.style('display', 'none'); });
+}
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => S.length && drawChart(), 150); });
+</script>
+</body>
+</html>
