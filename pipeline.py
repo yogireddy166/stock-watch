@@ -9,6 +9,12 @@ The 12-month range is a statistical spread from 5 years of daily moves
 import csv, io, json, math, os, sys, urllib.request, datetime as dt
 
 BASE = "https://raw.githubusercontent.com/yennanliu/finance_data/main/data/prices/{}.csv"
+# Gold/silver are not in that dataset: fetch_metals.py (run by GitHub Actions)
+# saves them to docs/data/prices/ in this repo. Read the local copy if present,
+# else the published copy on GitHub.
+OWN = "https://raw.githubusercontent.com/yogireddy166/stock-watch/main/docs/data/prices/{}.csv"
+LOCAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "data", "prices", "{}.csv")
+METALS = {"GOLD": "gold", "SILVER": "silver"}
 WATCH = [
     # ticker, name, kind, sector, one-line profile
     ("VTI", "Vanguard Total Stock Market ETF", "ETF", "Whole US market",
@@ -41,14 +47,27 @@ WATCH = [
      "Data/AI software for governments and companies; high valuation, very volatile."),
     ("UBER", "Uber", "Stock", "Ride-hailing / delivery",
      "Rides and Uber Eats worldwide; became consistently profitable only recently."),
+    ("GOLD", "Gold ($ per troy ounce)", "Metal", "Precious metals",
+     "Front-month COMEX gold futures (GC=F). Often seen as a hedge in stress; no dividends. Small amounts: ETFs like GLD, IAU or GLDM."),
+    ("SILVER", "Silver ($ per troy ounce)", "Metal", "Precious metals",
+     "Front-month COMEX silver futures (SI=F). Part precious metal, part industrial (solar, electronics); swings more than gold. ETF: SLV."),
 ]
 YEARS = 5
 TD = 252  # trading days / year
 
 
 def fetch(t):
-    with urllib.request.urlopen(BASE.format(t.lower()), timeout=30) as r:
-        rows = list(csv.DictReader(io.StringIO(r.read().decode())))
+    if t in METALS:
+        lp = LOCAL.format(METALS[t])
+        if os.path.exists(lp):
+            text = open(lp).read()
+        else:
+            with urllib.request.urlopen(OWN.format(METALS[t]), timeout=30) as r:
+                text = r.read().decode()
+    else:
+        with urllib.request.urlopen(BASE.format(t.lower()), timeout=30) as r:
+            text = r.read().decode()
+    rows = list(csv.DictReader(io.StringIO(text)))
     out = []
     for r in rows:
         try:
@@ -76,7 +95,11 @@ def r2(x, k=2):
 
 summary, history, outlook = [], [], []
 for t, name, kind, sector, profile in WATCH:
-    data = fetch(t)
+    try:
+        data = fetch(t)
+    except Exception as e:  # keep the rest of the dashboard if one source is down
+        print("skip", t, e)
+        continue
     cut = (dt.date.fromisoformat(data[-1][0]) - dt.timedelta(days=round(365.25 * YEARS))).isoformat()
     d5 = [x for x in data if x[0] >= cut]
     dates = [x[0] for x in d5]; c = [x[1] for x in d5]
@@ -136,7 +159,7 @@ for t, name, kind, sector, profile in WATCH:
 code = open(os.path.abspath(__file__)).read()
 asof = max(s["date"] for s in summary)
 meta = [{"label": "pipeline.py", "value": code, "type": "code", "lang": "python"},
-        {"label": "Input", "value": "github.com/yennanliu/finance_data data/prices/<ticker>.csv (Yahoo Finance daily, refreshed nightly)"},
+        {"label": "Input", "value": "github.com/yennanliu/finance_data data/prices/<ticker>.csv (Yahoo Finance daily, refreshed nightly); gold/silver: Yahoo Finance GC=F / SI=F via github.com/yogireddy166/stock-watch docs/data/prices"},
         {"label": "Prices as of", "value": asof}]
 outdir = sys.argv[1] if len(sys.argv) > 1 else "."
 for fn, rows in (("summary.json", summary), ("history.json", history), ("outlook.json", outlook)):

@@ -63,7 +63,7 @@ dt { font-weight:600; margin-top:10px; } dd { margin:0; color:var(--muted); }
     <div id="detail"></div>
     <div class="chart" id="chart"></div>
     <div class="legend">
-      <span><i style="background:var(--c0)"></i>Weekly close, last 5 years</span>
+      <span><i style="background:var(--c0)"></i>Weekly close (stocks: price per share; metals: $ per ounce), last 5 years</span>
       <span><i style="background:var(--c1)"></i>Middle of 12-month range</span>
       <span><i style="background:var(--c1);height:8px;opacity:.25"></i>80% range if the past 5 years' pattern repeats</span>
     </div>
@@ -82,7 +82,7 @@ dt { font-weight:600; margin-top:10px; } dd { margin:0; color:var(--muted); }
       <dt>Small amounts</dt><dd>Broad funds like VTI spread money across thousands of companies. Single stocks and sector funds can swing 40-70% in a year. Fractional shares and investing a fixed amount on a schedule (dollar-cost averaging) avoid having to time the market. For decisions about your own money, a licensed financial advisor can help.</dd>
     </dl>
   </details>
-  <p class="note">Data: daily prices from the public <a href="https://github.com/yennanliu/finance_data" style="color:inherit">yennanliu/finance_data</a> dataset (Yahoo Finance). Method: <a href="https://github.com/yogireddy166/stock-watch/blob/main/pipeline.py" style="color:inherit">pipeline.py</a>.</p>
+  <p class="note">Data: daily prices from the public <a href="https://github.com/yennanliu/finance_data" style="color:inherit">yennanliu/finance_data</a> dataset (Yahoo Finance); gold and silver are front-month COMEX futures (GC=F, SI=F) from Yahoo Finance. Method: <a href="https://github.com/yogireddy166/stock-watch/blob/main/pipeline.py" style="color:inherit">pipeline.py</a>.</p>
 </div>
 
 <script>

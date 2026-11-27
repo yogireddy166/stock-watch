@@ -2,9 +2,12 @@ name: Update stock data
 
 on:
   schedule:
-    # Weekdays 11:30 UTC (6:30 AM ET in winter, 7:30 AM ET in summer)
-    - cron: "30 11 * * 1-5"
+    # Weekdays 10:15 UTC (5:15 AM ET in winter, 6:15 AM ET in summer)
+    - cron: "15 10 * * 1-5"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["pipeline.py", "fetch_metals.py", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -17,6 +20,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Fetch gold and silver
+        run: |
+          pip install --quiet yfinance
+          python fetch_metals.py || echo "metals fetch failed; keeping previous files"
       - name: Build data
         run: |
           mkdir -p docs/data

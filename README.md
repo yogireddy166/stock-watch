@@ -1,6 +1,6 @@
 # Daily Stock Watch
 
-A small dashboard of 15 US stocks and ETFs: price, returns, trend, risk, and a statistical 12-month range built from 5 years of daily prices.
+A small dashboard of 15 US stocks and ETFs plus gold and silver: price, returns, trend, risk, and a statistical 12-month range built from 5 years of daily prices.
 
 **Live page:** https://yogireddy166.github.io/stock-watch/
 
